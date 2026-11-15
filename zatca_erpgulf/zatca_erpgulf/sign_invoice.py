@@ -79,6 +79,7 @@ from zatca_erpgulf.zatca_erpgulf.zatca_background_sched import (
 from zatca_erpgulf.zatca_erpgulf.pdf_a3 import (
     call_embed_pdf_on_submit
 )
+from zatca_erpgulf.zatca_erpgulf.migrated import is_migrated_invoice
 REPORTED_XML = "%Reported xml file%"
 SAUDI_ARABIA = "Saudi Arabia"
 
@@ -1183,6 +1184,9 @@ def zatca_background(invoice_number: str, source_doc:str|dict=None, bypass_backg
         if source_doc:
             source_doc = frappe.get_doc(json.loads(source_doc))
         sales_invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
+        # techWassal rule Z-8: never send a migrated invoice to ZATCA.
+        if is_migrated_invoice(sales_invoice_doc):
+            return
         company_name = sales_invoice_doc.company
         settings = frappe.get_doc("Company", company_name)
         company_abbr = settings.abbr
@@ -1604,6 +1608,9 @@ def zatca_background_on_submit(doc: "str|dict", _method: str = None, bypass_back
         sales_invoice_doc = doc
         invoice_number = sales_invoice_doc.name
         sales_invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
+        # techWassal rule Z-8: never send a migrated invoice to ZATCA.
+        if is_migrated_invoice(sales_invoice_doc):
+            return
         company_abbr = frappe.db.get_value(
             "Company", {"name": sales_invoice_doc.company}, "abbr"
         )

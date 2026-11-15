@@ -5,6 +5,7 @@ import frappe
 from frappe.utils import now_datetime, add_to_date
 
 from zatca_erpgulf.zatca_erpgulf.pos_sign import zatca_background_on_submit
+from zatca_erpgulf.zatca_erpgulf.migrated import is_migrated_invoice
 
 
 def convert_to_time(time_value):
@@ -98,6 +99,9 @@ def submit_posinvoices_to_zatca_background_process():
 
         for invoice in not_submitted_invoices:
             pos_invoice_doc = frappe.get_doc("POS Invoice", invoice["name"])
+            # techWassal rule Z-8: never resend, nor auto-submit, a migrated invoice.
+            if is_migrated_invoice(pos_invoice_doc):
+                continue
             company_doc = frappe.get_doc("Company", pos_invoice_doc.company)
             # print(f"Processing {pos_invoice_doc.name}", "ZATCA Background Job")
             if company_doc.custom_phase_1_or_2 == "Phase-1":

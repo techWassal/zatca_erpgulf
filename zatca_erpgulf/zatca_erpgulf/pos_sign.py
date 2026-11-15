@@ -73,6 +73,7 @@ from zatca_erpgulf.zatca_erpgulf.submit_poswithqr_notmultiple import (
 from zatca_erpgulf.zatca_erpgulf.pos_schedule_background import (
     zatca_call_pos_without_xml_background,
 )
+from zatca_erpgulf.zatca_erpgulf.migrated import is_migrated_invoice
 
 ITEM_TAX_TEMPLATE_WARNING = "If any one item has an Item Tax Template,"
 " all items must have an Item Tax Template."
@@ -969,6 +970,9 @@ def zatca_background_(invoice_number:str, source_doc:str=None, bypass_background
             )  # Deserialize if sent as JSON
 
         pos_invoice_doc = frappe.get_doc("POS Invoice", invoice_number)
+        # techWassal rule Z-8: never send a migrated invoice to ZATCA.
+        if is_migrated_invoice(pos_invoice_doc):
+            return
         company_name = pos_invoice_doc.company
 
         settings = frappe.get_doc("Company", company_name)
@@ -1301,6 +1305,9 @@ def zatca_background_on_submit(doc: "dict | str", _method:  str | None = None, b
         pos_invoice_doc = doc
         invoice_number = pos_invoice_doc.name
         pos_invoice_doc = frappe.get_doc("POS Invoice", invoice_number)
+        # techWassal rule Z-8: never send a migrated invoice to ZATCA.
+        if is_migrated_invoice(pos_invoice_doc):
+            return
         company_abbr = frappe.db.get_value(
             "Company", {"name": pos_invoice_doc.company}, "abbr"
         )

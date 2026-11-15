@@ -3,6 +3,7 @@ in sales invoices."""
 
 from frappe import _
 import frappe
+from zatca_erpgulf.zatca_erpgulf.migrated import is_migrated_invoice
 
 
 def validate_sales_invoice_taxes(doc, event=None):
@@ -13,6 +14,9 @@ def validate_sales_invoice_taxes(doc, event=None):
     :param sales_invoice_doc: The sales invoice document object
     :return: None
     """
+    # techWassal rule Z-8: migrated invoices skip every ZATCA validation.
+    if is_migrated_invoice(doc):
+        return
     company_doc = frappe.get_doc("Company", doc.company)
 
     # ✅ Exit early if ZATCA is not enabled
