@@ -115,6 +115,33 @@ def get_api_url(company_abbr, base_url):
         return None
 
 
+# techWassal: what follows a ZATCA rejection (HTTP 400). ZATCA E-invoicing Detailed
+# Technical Guidelines v2 (Nov 2022): "The PDH must be maintained even in the case of
+# documents which were rejected ... the platform does record the document hash of
+# rejected submissions" (p.48; worked example p.71), and an ICV "cannot be mentioned on
+# another document" (p.72; p.77 "UUID and ICV should not be re-used"). So, on a 400:
+#   - the rejected document's hash becomes the previous-invoice hash (PIH), exactly where
+#     a success would have put it;
+#   - the invoice is marked REJECTED, not "Not Submitted": the background cron resends
+#     only "Not Submitted" / "503 Service Unavailable", and resending would reuse the ICV
+#     (taken from the invoice name). The correction is a new invoice, with a new name.
+# 405/406 are request-format failures with no document recorded: unchanged.
+REJECTED_STATUS = "REJECTED"
+
+
+def chain_rejected_hash(sales_invoice_doc, encoded_hash):
+    """Set the PIH to a rejected document's hash, where the success path sets it."""
+    if sales_invoice_doc.get("custom_zatca_pos_name"):
+        settings = frappe.get_doc("ZATCA Multiple Setting", sales_invoice_doc.custom_zatca_pos_name)
+        if settings.custom__use_company_certificate__keys != 1:
+            frappe.db.set_value("ZATCA Multiple Setting", settings.name, "custom_pih", encoded_hash)
+        else:
+            frappe.db.set_value("Company", settings.custom_linked_doctype, "custom_pih", encoded_hash)
+    else:
+        frappe.db.set_value("Company", sales_invoice_doc.company, "custom_pih", encoded_hash)
+    frappe.db.commit()
+
+
 def get_reporting_status(result):
     """defining the reporting status"""
     try:
@@ -321,6 +348,8 @@ def reporting_api(
                     )
 
                 if response.status_code in (400, 405, 406):
+                    if response.status_code == 400:
+                        chain_rejected_hash(sales_invoice_doc, encoded_hash)
                     invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
                     # invoice_doc.db_set(
                     #     "custom_uuid",
@@ -341,7 +370,9 @@ def reporting_api(
                     #     update_modified=True,
                     # )
                     invoice_doc.custom_uuid = "Not Submitted"
-                    invoice_doc.custom_zatca_status = "Not Submitted"
+                    invoice_doc.custom_zatca_status = (
+                        REJECTED_STATUS if response.status_code == 400 else "Not Submitted"
+                    )
                     invoice_doc.custom_zatca_full_response = "Not Submitted"
                     invoice_doc.save(ignore_permissions=True)  # or with permissions if needed
                     frappe.db.commit()
@@ -655,13 +686,15 @@ def clearance_api(
             )
         frappe.publish_realtime("hide_gif", user=frappe.session.user)
         if response.status_code in (400, 405, 406):
+            if response.status_code == 400:
+                chain_rejected_hash(sales_invoice_doc, encoded_hash)
             invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
             invoice_doc.db_set(
                 "custom_uuid", "Not Submitted", commit=True, update_modified=True
             )
             invoice_doc.db_set(
                 "custom_zatca_status",
-                "Not Submitted",
+                REJECTED_STATUS if response.status_code == 400 else "Not Submitted",
                 commit=True,
                 update_modified=True,
             )
