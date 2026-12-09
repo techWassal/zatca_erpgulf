@@ -13,6 +13,7 @@ import base64
 import json
 from frappe import _
 import frappe
+from zatca_erpgulf.zatca_erpgulf import chain  # wassal fork (#305)
 import requests
 from zatca_erpgulf.zatca_erpgulf.event_log import log_zatca_event
 from pyqrcode import create as qr_create
@@ -130,15 +131,12 @@ REJECTED_STATUS = "REJECTED"
 
 
 def chain_rejected_hash(sales_invoice_doc, encoded_hash):
-    """Set the PIH to a rejected document's hash, where the success path sets it."""
-    if sales_invoice_doc.get("custom_zatca_pos_name"):
-        settings = frappe.get_doc("ZATCA Multiple Setting", sales_invoice_doc.custom_zatca_pos_name)
-        if settings.custom__use_company_certificate__keys != 1:
-            frappe.db.set_value("ZATCA Multiple Setting", settings.name, "custom_pih", encoded_hash)
-        else:
-            frappe.db.set_value("Company", settings.custom_linked_doctype, "custom_pih", encoded_hash)
-    else:
-        frappe.db.set_value("Company", sales_invoice_doc.company, "custom_pih", encoded_hash)
+    """A rejected document stays in the chain (Guidelines v2 p.48, above).
+
+    wassal fork (#305): the chain already moved to this document's hash when it was signed
+    (chain.advance). Writing it again here would move the chain BACK when a later invoice was
+    signed before this rejection arrived (Background mode). Only the commit is kept: the callers
+    mark the invoice REJECTED and rely on it."""
     frappe.db.commit()
 
 
@@ -438,19 +436,19 @@ def reporting_api(
                         if zatca_settings.custom__use_company_certificate__keys != 1:
                             if zatca_settings.custom_send_pos_invoices_to_zatca_on_background:
                                 frappe.msgprint(msg)
-                            zatca_settings.custom_pih = encoded_hash
+                            chain.after_report(zatca_settings, encoded_hash)  # wassal fork (#305)
                             zatca_settings.save(ignore_permissions=True)
                         else:
                             linked_doc = frappe.get_doc("Company", zatca_settings.custom_linked_doctype)
                             if linked_doc.custom_send_einvoice_background:
                                 frappe.msgprint(msg)
-                            linked_doc.custom_pih = encoded_hash
+                            chain.after_report(linked_doc, encoded_hash)  # wassal fork (#305)
                             linked_doc.save(ignore_permissions=True)   
                     else:
                         company_doc = frappe.get_doc("Company", sales_invoice_doc.company)
                         if company_doc.custom_send_einvoice_background:
                             frappe.msgprint(msg)
-                        company_doc.custom_pih = encoded_hash
+                        chain.after_report(company_doc, encoded_hash)  # wassal fork (#305)
                         company_doc.save(ignore_permissions=True)
 
                     invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
@@ -529,13 +527,13 @@ def reporting_api(
                                 frappe.msgprint(msg)
 
                             # Update PIH data without JSON formatting
-                            zatca_settings.custom_pih = encoded_hash
+                            chain.after_report(zatca_settings, encoded_hash)  # wassal fork (#305)
                             zatca_settings.save(ignore_permissions=True)
                         else:
                             linked_doc = frappe.get_doc("Company", zatca_settings.custom_linked_doctype)
                             if linked_doc.custom_send_einvoice_background:
                                 frappe.msgprint(msg)
-                            linked_doc.custom_pih = encoded_hash
+                            chain.after_report(linked_doc, encoded_hash)  # wassal fork (#305)
                             linked_doc.save(ignore_permissions=True)   
 
                     else:
@@ -545,7 +543,7 @@ def reporting_api(
                             frappe.msgprint(msg)
 
                         # Update PIH data without JSON formatting
-                        company_doc.custom_pih = encoded_hash
+                        chain.after_report(company_doc, encoded_hash)  # wassal fork (#305)
                         company_doc.save(ignore_permissions=True)
 
                     invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
@@ -745,21 +743,21 @@ def clearance_api(
                 if zatca_settings.custom__use_company_certificate__keys != 1:
                     if zatca_settings.custom_send_pos_invoices_to_zatca_on_background:
                         frappe.msgprint(msg)
-                    zatca_settings.custom_pih = encoded_hash
+                    chain.after_report(zatca_settings, encoded_hash)  # wassal fork (#305)
                     zatca_settings.save(ignore_permissions=True)
                 else:
         
                     linked_doc = frappe.get_doc("Company", zatca_settings.custom_linked_doctype)
                     if linked_doc.custom_send_einvoice_background:
                         frappe.msgprint(msg)
-                    linked_doc.custom_pih = encoded_hash
+                    chain.after_report(linked_doc, encoded_hash)  # wassal fork (#305)
                     linked_doc.save(ignore_permissions=True)
                     
             else:
                 company_doc = frappe.get_doc("Company", sales_invoice_doc.company)
                 if company_doc.custom_send_einvoice_background:
                     frappe.msgprint(msg)
-                company_doc.custom_pih = encoded_hash
+                chain.after_report(company_doc, encoded_hash)  # wassal fork (#305)
                 company_doc.save(ignore_permissions=True)
 
             invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
@@ -817,14 +815,14 @@ def clearance_api(
                         frappe.msgprint(msg)
 
                         # Update PIH data without JSON formatting
-                    zatca_settings.custom_pih = encoded_hash
+                    chain.after_report(zatca_settings, encoded_hash)  # wassal fork (#305)
                     zatca_settings.save(ignore_permissions=True)
                 else:
                         
                     linked_doc = frappe.get_doc("Company", zatca_settings.custom_linked_doctype)
                     if linked_doc.custom_send_einvoice_background:
                         frappe.msgprint(msg)
-                    linked_doc.custom_pih = encoded_hash
+                    chain.after_report(linked_doc, encoded_hash)  # wassal fork (#305)
                     linked_doc.save(ignore_permissions=True)
                     
             else:
@@ -834,7 +832,7 @@ def clearance_api(
                     frappe.msgprint(msg)
 
                     # Update PIH data without JSON formatting
-                company_doc.custom_pih = encoded_hash
+                chain.after_report(company_doc, encoded_hash)  # wassal fork (#305)
                 company_doc.save(ignore_permissions=True)
 
             invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
@@ -1000,6 +998,7 @@ def zatca_call(
         tag_removed_xml = removetags(file_content)
         canonicalized_xml = canonicalize_xml(tag_removed_xml)
         hash1, encoded_hash = getinvoicehash(canonicalized_xml)
+        chain.advance(sales_invoice_doc, encoded_hash, compliance_type)  # wassal fork (#305): the chain moves at signing
         encoded_signature = digital_signature(hash1, company_abbr, source_doc)
         issuer_name, serial_number = extract_certificate_details(
             company_abbr, source_doc
@@ -1167,6 +1166,7 @@ def zatca_call_compliance(
         tag_removed_xml = removetags(file_content)
         canonicalized_xml = canonicalize_xml(tag_removed_xml)
         hash1, encoded_hash = getinvoicehash(canonicalized_xml)
+        chain.advance(sales_invoice_doc, encoded_hash, compliance_type)  # wassal fork (#305): the chain moves at signing
         encoded_signature = digital_signature(hash1, company_abbr, source_doc)
         issuer_name, serial_number = extract_certificate_details(
             company_abbr, source_doc
