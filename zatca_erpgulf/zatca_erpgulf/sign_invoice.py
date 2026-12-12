@@ -81,6 +81,7 @@ from zatca_erpgulf.zatca_erpgulf.pdf_a3 import (
     call_embed_pdf_on_submit
 )
 from zatca_erpgulf.zatca_erpgulf.migrated import is_migrated_invoice
+from zatca_erpgulf.zatca_erpgulf.consolidated import CONSOLIDATED_STATUS, is_consolidated_invoice
 REPORTED_XML = "%Reported xml file%"
 SAUDI_ARABIA = "Saudi Arabia"
 
@@ -1220,6 +1221,9 @@ def zatca_background(invoice_number: str, source_doc:str|dict=None, bypass_backg
         # techWassal rule Z-8: never send a migrated invoice to ZATCA.
         if is_migrated_invoice(sales_invoice_doc):
             return
+        # techWassal rule Z-POS-1: its POS Invoices were reported; never send the merge.
+        if is_consolidated_invoice(sales_invoice_doc):
+            return
         company_name = sales_invoice_doc.company
         settings = frappe.get_doc("Company", company_name)
         company_abbr = settings.abbr
@@ -1643,6 +1647,12 @@ def zatca_background_on_submit(doc: "str|dict", _method: str = None, bypass_back
         sales_invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
         # techWassal rule Z-8: never send a migrated invoice to ZATCA.
         if is_migrated_invoice(sales_invoice_doc):
+            return
+        # techWassal rule Z-POS-1: a Sales Invoice made by POS consolidation is not signed,
+        # chained or reported; its POS Invoices were. Recorded so the resend scheduler skips it.
+        if is_consolidated_invoice(sales_invoice_doc):
+            frappe.db.set_value("Sales Invoice", sales_invoice_doc.name, "custom_zatca_status",
+                                CONSOLIDATED_STATUS, update_modified=False)
             return
         company_abbr = frappe.db.get_value(
             "Company", {"name": sales_invoice_doc.company}, "abbr"

@@ -4,6 +4,7 @@ in sales invoices."""
 from frappe import _
 import frappe
 from zatca_erpgulf.zatca_erpgulf.migrated import is_migrated_invoice
+from zatca_erpgulf.zatca_erpgulf.consolidated import is_consolidated_invoice
 
 
 def validate_sales_invoice_taxes(doc, event=None):
@@ -16,6 +17,9 @@ def validate_sales_invoice_taxes(doc, event=None):
     """
     # techWassal rule Z-8: migrated invoices skip every ZATCA validation.
     if is_migrated_invoice(doc):
+        return
+    # techWassal rule Z-POS-1: nor a Sales Invoice made by POS consolidation.
+    if is_consolidated_invoice(doc):
         return
     company_doc = frappe.get_doc("Company", doc.company)
 
