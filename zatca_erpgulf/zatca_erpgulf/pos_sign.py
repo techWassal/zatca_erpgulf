@@ -1307,24 +1307,22 @@ def zatca_background_on_submit(doc: "dict | str", _method:  str | None = None, b
         source_doc = doc
         pos_invoice_doc = doc
         invoice_number = pos_invoice_doc.name
+        # techWassal: ask the cached Company first. With ZATCA off, a till receipt costs no query here
+        # (it was the receipt with its ten child tables, the customer and the company, read again).
+        company_doc = frappe.get_cached_doc("Company", pos_invoice_doc.company)
+        if company_doc.custom_zatca_invoice_enabled != 1 or company_doc.country != "Saudi Arabia":
+            return
         pos_invoice_doc = frappe.get_doc("POS Invoice", invoice_number)
         # techWassal rule Z-8: never send a migrated invoice to ZATCA.
         if is_migrated_invoice(pos_invoice_doc):
             return
-        company_abbr = frappe.db.get_value(
-            "Company", {"name": pos_invoice_doc.company}, "abbr"
-        )
+        company_abbr = company_doc.abbr
 
         customer_doc = frappe.get_doc("Customer", pos_invoice_doc.customer)
-        company_doc = frappe.get_doc("Company", {"abbr": company_abbr})
         if not company_abbr:
             frappe.throw(
                 _(f"Company abbreviation for {pos_invoice_doc.company} not found.")
             )
-        if company_doc.custom_zatca_invoice_enabled != 1 or company_doc.country != "Saudi Arabia":
-            # frappe.msgprint("Zatca Invoice is not enabled. Submitting the document.")
-            return 
-        
         if company_doc.tax_id and customer_doc.tax_id:
             if company_doc.tax_id.strip() == customer_doc.tax_id.strip():
                 pos_invoice_doc.custom_zatca_status = "Intra-company transfer"
@@ -1350,9 +1348,9 @@ def zatca_background_on_submit(doc: "dict | str", _method:  str | None = None, b
         pos_profile = pos_invoice_doc.pos_profile
         if not pos_profile:
             frappe.throw(_("POS Profile is not set in the POS Invoice."))
-        pos_profile_doc = frappe.get_doc("POS Profile", pos_profile)
+        pos_profile_doc = frappe.get_cached_doc("POS Profile", pos_profile)
         taxes_and_charges = pos_profile_doc.taxes_and_charges
-        taxes_template_doc = frappe.get_doc(
+        taxes_template_doc = frappe.get_cached_doc(
             "Sales Taxes and Charges Template", taxes_and_charges
         )
 
@@ -1403,7 +1401,6 @@ def zatca_background_on_submit(doc: "dict | str", _method:  str | None = None, b
                         )
 
         address = None
-        customer_doc = frappe.get_doc("Customer", pos_invoice_doc.customer)
         if customer_doc.custom_b2c == 0:
             if not customer_doc.custom_buyer_id:
                 frappe.throw(_(
@@ -1477,7 +1474,6 @@ def zatca_background_on_submit(doc: "dict | str", _method:  str | None = None, b
                         )
                     )
 
-        company_doc = frappe.get_doc("Company", {"abbr": company_abbr})
         if not company_doc.tax_id:
             frappe.throw(_("As per ZATCA regulation, Company Tax ID is mandatory"))
         if company_doc.tax_id and not (
@@ -1564,17 +1560,14 @@ def zatca_background_on_submit(doc: "dict | str", _method:  str | None = None, b
 
         if pos_invoice_doc.custom_zatca_status in ["REPORTED", "CLEARED"]:
             frappe.throw(_("Already submitted to Zakat and Tax Authority"))
-        company_name = pos_invoice_doc.company
+        settings = company_doc
 
-        # Retrieve the company document to access settings
-        settings = frappe.get_doc("Company", company_name)
         # if settings.custom_phase_1_or_2 == "Phase-2":
         #     zatca_call(
         #         invoice_number, "0", any_item_has_tax_template, company_abbr, source_doc
         #     )
         # else:
         #     create_qr_code(pos_invoice_doc, method=None)
-        settings = frappe.get_doc("Company", company_name)
 
         is_gpos_installed = "gpos" in frappe.get_installed_apps()
         field_exists = frappe.get_meta("POS Invoice").has_field("custom_unique_id")
