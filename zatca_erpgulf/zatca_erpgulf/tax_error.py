@@ -21,7 +21,7 @@ def validate_sales_invoice_taxes(doc, event=None):
     # techWassal rule Z-POS-1: nor a Sales Invoice made by POS consolidation.
     if is_consolidated_invoice(doc):
         return
-    company_doc = frappe.get_doc("Company", doc.company)
+    company_doc = frappe.get_cached_doc("Company", doc.company)
 
     # ✅ Exit early if ZATCA is not enabled
     if not company_doc.custom_zatca_invoice_enabled:
@@ -39,7 +39,6 @@ def validate_sales_invoice_taxes(doc, event=None):
     customer_doc = frappe.get_doc("Customer", doc.customer)
     # if customer_doc.custom_b2c != 1:
     #     frappe.throw("This customer should be B2C for Background")
-    company_doc = frappe.get_doc("Company", doc.company)
 
     # if (
     #     customer_doc.custom_b2c != 1
