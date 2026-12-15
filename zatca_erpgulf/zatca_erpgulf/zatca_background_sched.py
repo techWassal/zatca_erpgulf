@@ -184,7 +184,6 @@ def zatca_call_scheduler_background(
         tag_removed_xml = removetags(file_content)
         canonicalized_xml = canonicalize_xml(tag_removed_xml)
         hash1, encoded_hash = getinvoicehash(canonicalized_xml)
-        chain.advance(sales_invoice_doc, encoded_hash, compliance_type)  # wassal fork (#305): the chain moves at signing
         encoded_signature = digital_signature(hash1, company_abbr, source_doc)
         issuer_name, serial_number = extract_certificate_details(
             company_abbr, source_doc
@@ -213,6 +212,7 @@ def zatca_call_scheduler_background(
         qrcodeb64 = base64.b64encode(qrcodebuf).decode("utf-8")
         updated_xml_string = update_qr_toxml(final_xml_string,qrcodeb64, company_abbr)
         signed_xmlfile_name = structuring_signedxml(invoice_number,updated_xml_string)
+        chain.advance(sales_invoice_doc, encoded_hash, compliance_type)  # wassal fork (#305): only once the XML is signed
 
         if compliance_type == "0":
             if customer_doc.custom_b2c == 1:
