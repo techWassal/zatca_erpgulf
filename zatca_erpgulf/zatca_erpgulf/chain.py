@@ -13,8 +13,9 @@ Here:
 - `take(doc)` locks the row that holds the chain (SELECT ... FOR UPDATE) and returns its PIH,
   so two invoices of one EGS are signed one after the other, never from the same PIH.
 - `advance(doc, encoded_hash, compliance_type)` stores this invoice's hash in the same
-  transaction, right after it is computed. A refused submit rolls both back together, so the
-  chain never points at an invoice that does not exist. Compliance samples (onboarding,
+  transaction, once the XML is signed and before anything is sent. A refused submit rolls both
+  back together, and a signing that fails (logged only, in Background mode) has not moved it, so
+  the chain never points at an invoice that does not exist. `take` holds the lock until then. Compliance samples (onboarding,
   compliance_type != "0") are not part of the chain and never move it.
 - `after_report(holder_doc, ...)` replaces upstream's post-report `custom_pih = encoded_hash`:
   the chain already moved at signing, so it only refreshes the in-memory value from the
