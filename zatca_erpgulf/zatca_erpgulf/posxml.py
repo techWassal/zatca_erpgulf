@@ -16,6 +16,7 @@ import re
 import json
 from frappe.utils.data import get_time
 from frappe import _
+from frappe.utils import flt  # wassal fork: round as the receipt itself was rounded
 import frappe
 from zatca_erpgulf.zatca_erpgulf import chain  # wassal fork (#305)
 
@@ -628,46 +629,53 @@ def customer_data(invoice, pos_invoice_doc):
             invoice, "cac:AccountingCustomerParty"
         )
         cac_party_2 = ET.SubElement(cac_accountingcustomerparty, "cac:Party")
-        cac_partyidentification_1 = ET.SubElement(
-            cac_party_2, "cac:PartyIdentification"
-        )
-        cbc_id_4 = ET.SubElement(cac_partyidentification_1, "cbc:ID")
-        cbc_id_4.set("schemeID", str(customer_doc.custom_buyer_id_type))
-        cbc_id_4.text = customer_doc.custom_buyer_id   
+        # wassal fork: as createxml.customer_data. A walk-in (B2C) has no buyer ID; an empty tag
+        # is ZATCA warning BR-KSA-F-08.
+        if customer_doc.custom_b2c != 1 or customer_doc.custom_buyer_id:
+            cac_partyidentification_1 = ET.SubElement(
+                cac_party_2, "cac:PartyIdentification"
+            )
+            cbc_id_4 = ET.SubElement(cac_partyidentification_1, "cbc:ID")
+            cbc_id_4.set("schemeID", str(customer_doc.custom_buyer_id_type))
+            cbc_id_4.text = customer_doc.custom_buyer_id
         # frappe.throw(f"Customer Tax ID set to: {cbc_ID_4.text}")
-        if int(frappe.__version__.split(".", maxsplit=1)[0]) == 13:
-            address = frappe.get_doc("Address", pos_invoice_doc.customer_address)
-        else:
-            address = frappe.get_doc("Address", customer_doc.customer_primary_address)
-        cac_postaladdress_1 = ET.SubElement(cac_party_2, "cac:PostalAddress")
-        cbc_streetname_1 = ET.SubElement(cac_postaladdress_1, "cbc:StreetName")
-        cbc_streetname_1.text = address.address_line1
-        cbc_buildingnumber_1 = ET.SubElement(cac_postaladdress_1, "cbc:BuildingNumber")
-        cbc_buildingnumber_1.text = address.custom_building_number
-        cbc_plotidentification_1 = ET.SubElement(
-            cac_postaladdress_1, "cbc:PlotIdentification"
-        )
-        if hasattr(address, "po_box"):
-            cbc_plotidentification_1.text = address.po_box
-        else:
-            cbc_plotidentification_1.text = address.address_line1
-        cbc_citysubdivisionname_1 = ET.SubElement(
-            cac_postaladdress_1, "cbc:CitySubdivisionName"
-        )
-        cbc_citysubdivisionname_1.text = address.address_line2
-        cbc_cityname_1 = ET.SubElement(cac_postaladdress_1, "cbc:CityName")
-        cbc_cityname_1.text = address.city
-        cbc_postalzone_1 = ET.SubElement(cac_postaladdress_1, "cbc:PostalZone")
-        cbc_postalzone_1.text = address.pincode
-        cbc_countrysubentity_1 = ET.SubElement(
-            cac_postaladdress_1, "cbc:CountrySubentity"
-        )
-        cbc_countrysubentity_1.text = address.state
-        cac_country_1 = ET.SubElement(cac_postaladdress_1, "cac:Country")
-        cbc_identificationcode_1 = ET.SubElement(
-            cac_country_1, "cbc:IdentificationCode"
-        )
-        cbc_identificationcode_1.text = "SA"
+        # wassal fork: as createxml.customer_data, the address goes out for a B2B customer only. Loading
+        # it for every customer raised for a walk-in, who has none, and the background path only logs
+        # an error: the till receipt was issued unsigned (wassal-erp T-10, run 49517645314).
+        if customer_doc.custom_b2c != 1:
+            if int(frappe.__version__.split(".", maxsplit=1)[0]) == 13:
+                address = frappe.get_doc("Address", pos_invoice_doc.customer_address)
+            else:
+                address = frappe.get_doc("Address", customer_doc.customer_primary_address)
+            cac_postaladdress_1 = ET.SubElement(cac_party_2, "cac:PostalAddress")
+            cbc_streetname_1 = ET.SubElement(cac_postaladdress_1, "cbc:StreetName")
+            cbc_streetname_1.text = address.address_line1
+            cbc_buildingnumber_1 = ET.SubElement(cac_postaladdress_1, "cbc:BuildingNumber")
+            cbc_buildingnumber_1.text = address.custom_building_number
+            cbc_plotidentification_1 = ET.SubElement(
+                cac_postaladdress_1, "cbc:PlotIdentification"
+            )
+            if hasattr(address, "po_box"):
+                cbc_plotidentification_1.text = address.po_box
+            else:
+                cbc_plotidentification_1.text = address.address_line1
+            cbc_citysubdivisionname_1 = ET.SubElement(
+                cac_postaladdress_1, "cbc:CitySubdivisionName"
+            )
+            cbc_citysubdivisionname_1.text = address.address_line2
+            cbc_cityname_1 = ET.SubElement(cac_postaladdress_1, "cbc:CityName")
+            cbc_cityname_1.text = address.city
+            cbc_postalzone_1 = ET.SubElement(cac_postaladdress_1, "cbc:PostalZone")
+            cbc_postalzone_1.text = address.pincode
+            cbc_countrysubentity_1 = ET.SubElement(
+                cac_postaladdress_1, "cbc:CountrySubentity"
+            )
+            cbc_countrysubentity_1.text = address.state
+            cac_country_1 = ET.SubElement(cac_postaladdress_1, "cac:Country")
+            cbc_identificationcode_1 = ET.SubElement(
+                cac_country_1, "cbc:IdentificationCode"
+            )
+            cbc_identificationcode_1.text = "SA"
         # cac_partytaxscheme_1 = ET.SubElement(cac_party_2, "cac:PartyTaxScheme")
         # if address.country == "Saudi Arabia":
         #     cbc_company_id = ET.SubElement(cac_partytaxscheme_1, "cbc:CompanyID")
@@ -979,7 +987,7 @@ def tax_data(invoice, pos_invoice_doc):
             cbc_taxamount_sar.set(
                 "currencyID", "SAR"
             )  # ZATCA requires tax amount in SAR
-            tax_amount_without_retention_sar = round(
+            tax_amount_without_retention_sar = flt(
                 abs(get_tax_total_from_items(pos_invoice_doc)), 2
             )
             cbc_taxamount_sar.text = str(
@@ -998,14 +1006,14 @@ def tax_data(invoice, pos_invoice_doc):
             cac_taxtotal = ET.SubElement(invoice, "cac:TaxTotal")
             cbc_taxamount = ET.SubElement(cac_taxtotal, "cbc:TaxAmount")
             cbc_taxamount.set("currencyID", pos_invoice_doc.currency)
-            tax_amount_without_retention = round(
+            tax_amount_without_retention = flt(
                 abs(get_tax_total_from_items(pos_invoice_doc)), 2
             )
 
             tax_amount_without_retention = (
                 taxable_amount * float(pos_invoice_doc.taxes[0].rate) / 100
             )
-            cbc_taxamount.text = f"{abs(round(tax_amount_without_retention, 2)):.2f}"
+            cbc_taxamount.text = f"{abs(flt(tax_amount_without_retention, 2)):.2f}"
             cac_taxsubtotal = ET.SubElement(cac_taxtotal, "cac:TaxSubtotal")
             cbc_taxableamount = ET.SubElement(cac_taxsubtotal, "cbc:TaxableAmount")
             cbc_taxableamount.set("currencyID", pos_invoice_doc.currency)
@@ -1017,14 +1025,14 @@ def tax_data(invoice, pos_invoice_doc):
                 taxable_amount = pos_invoice_doc.base_net_total - pos_invoice_doc.get(
                     "base_discount_amount", 0.0
                 )
-            cbc_taxableamount.text = str(abs(round(taxable_amount, 2)))
+            cbc_taxableamount.text = str(abs(flt(taxable_amount, 2)))
 
             # tax_rate = float(pos_invoice_doc.taxes[0].rate)
             cbc_taxamount_2 = ET.SubElement(cac_taxsubtotal, "cbc:TaxAmount")
             cbc_taxamount_2.set("currencyID", pos_invoice_doc.currency)
             cbc_taxamount_2.text = str(
                 abs(
-                    round(
+                    flt(
                         taxable_amount * float(pos_invoice_doc.taxes[0].rate) / 100, 2
                     )
                 )
@@ -1049,7 +1057,7 @@ def tax_data(invoice, pos_invoice_doc):
                 taxable_amount_1 * float(pos_invoice_doc.taxes[0].rate) / 100
             )
 
-            cbc_taxamount_usd_1.text = str(round(tax_amount_without_retention, 2))
+            cbc_taxamount_usd_1.text = str(flt(tax_amount_without_retention, 2))
             cac_taxtotal = ET.SubElement(invoice, "cac:TaxTotal")
             cbc_taxamount_usd = ET.SubElement(cac_taxtotal, "cbc:TaxAmount")
             cbc_taxamount_usd.set(
@@ -1067,19 +1075,19 @@ def tax_data(invoice, pos_invoice_doc):
             tax_amount_without_retention = (
                 taxable_amount_1 * float(pos_invoice_doc.taxes[0].rate) / 100
             )
-            cbc_taxamount_usd.text = str(round(tax_amount_without_retention, 2))
+            cbc_taxamount_usd.text = str(flt(tax_amount_without_retention, 2))
 
             # Tax Subtotal
             cac_taxsubtotal = ET.SubElement(cac_taxtotal, "cac:TaxSubtotal")
             cbc_taxableamount = ET.SubElement(cac_taxsubtotal, "cbc:TaxableAmount")
             cbc_taxableamount.set("currencyID", pos_invoice_doc.currency)
-            cbc_taxableamount.text = str(abs(round(taxable_amount_1, 2)))
+            cbc_taxableamount.text = str(abs(flt(taxable_amount_1, 2)))
 
             cbc_taxamount_2 = ET.SubElement(cac_taxsubtotal, "cbc:TaxAmount")
             cbc_taxamount_2.set("currencyID", pos_invoice_doc.currency)
             cbc_taxamount_2.text = str(
                 abs(
-                    round(
+                    flt(
                         taxable_amount_1 * float(pos_invoice_doc.taxes[0].rate) / 100, 2
                     )
                 )
@@ -1137,16 +1145,16 @@ def tax_data(invoice, pos_invoice_doc):
         )
         cbc_lineextensionamount.set("currencyID", pos_invoice_doc.currency)
         if tax_rate.included_in_print_rate == 0:
-            cbc_lineextensionamount.text = str(round(abs(pos_invoice_doc.total), 2))
+            cbc_lineextensionamount.text = str(flt(abs(pos_invoice_doc.total), 2))
         else:
-            cbc_lineextensionamount.text = str(round(abs(pos_invoice_doc.net_total), 2))
+            cbc_lineextensionamount.text = str(flt(abs(pos_invoice_doc.net_total), 2))
         cbc_taxexclusiveamount = ET.SubElement(
             cac_legalmonetarytotal, "cbc:TaxExclusiveAmount"
         )
         cbc_taxexclusiveamount.set("currencyID", pos_invoice_doc.currency)
         if tax_rate.included_in_print_rate == 0:
             cbc_taxexclusiveamount.text = str(
-                round(
+                flt(
                     abs(
                         pos_invoice_doc.total
                         - pos_invoice_doc.get("discount_amount", 0.0)
@@ -1156,7 +1164,7 @@ def tax_data(invoice, pos_invoice_doc):
             )
         else:
             cbc_taxexclusiveamount.text = str(
-                round(
+                flt(
                     abs(
                         pos_invoice_doc.net_total
                         - pos_invoice_doc.get("discount_amount", 0.0)
@@ -1171,7 +1179,7 @@ def tax_data(invoice, pos_invoice_doc):
         cbc_taxinclusiveamount.set("currencyID", pos_invoice_doc.currency)
         if tax_rate.included_in_print_rate == 0:
             cbc_taxinclusiveamount.text = "{:.2f}".format(
-                round(
+                flt(
                     abs(
                         pos_invoice_doc.total
                         - pos_invoice_doc.get("discount_amount", 0.0)
@@ -1182,7 +1190,7 @@ def tax_data(invoice, pos_invoice_doc):
             )
         else:
             cbc_taxinclusiveamount.text = "{:.2f}".format(
-                round(
+                flt(
                     abs(
                         pos_invoice_doc.net_total
                         - pos_invoice_doc.get("discount_amount", 0.0)
@@ -1198,7 +1206,7 @@ def tax_data(invoice, pos_invoice_doc):
         cbc_allowancetotalamount.set("currencyID", pos_invoice_doc.currency)
 
         cbc_allowancetotalamount.text = "{:.2f}".format(
-            round(
+            flt(
                 abs(pos_invoice_doc.get("discount_amount", 0.0)),
                 2,
             )
@@ -1208,7 +1216,7 @@ def tax_data(invoice, pos_invoice_doc):
         cbc_payableamount.set("currencyID", pos_invoice_doc.currency)
         if tax_rate.included_in_print_rate == 0:
             cbc_payableamount.text = "{:.2f}".format(
-                round(
+                flt(
                     abs(
                         pos_invoice_doc.total
                         - pos_invoice_doc.get("discount_amount", 0.0)
@@ -1219,7 +1227,7 @@ def tax_data(invoice, pos_invoice_doc):
             )
         else:
             cbc_payableamount.text = "{:.2f}".format(
-                round(
+                flt(
                     abs(
                         pos_invoice_doc.net_total
                         - pos_invoice_doc.get("discount_amount", 0.0)
