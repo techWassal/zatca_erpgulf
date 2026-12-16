@@ -49,19 +49,23 @@ def submit_posinvoices_to_zatca_background_process():
             start_time = None
             end_time = None
 
-            if company.custom_start_time and company.custom_end_time:
+            # wassal fork: a window that opens at 00:00:00 reads back as timedelta(0), which is false,
+            # so a company that sends the whole day never reported a till receipt. Compared with None,
+            # as scheduler_event.py does for Sales Invoices.
+            if company.custom_start_time is not None and company.custom_end_time is not None:
                 start_time = convert_to_time(company.custom_start_time)
                 end_time = convert_to_time(company.custom_end_time)
-            elif company.custom_start_time_session and company.custom_end_time_session:
+            elif (
+                company.custom_start_time_session is not None
+                and company.custom_end_time_session is not None
+            ):
                 start_time = convert_to_time(company.custom_start_time_session)
                 end_time = convert_to_time(company.custom_end_time_session)
 
-            if not (start_time and end_time):
+            if start_time is None or end_time is None:
                 continue
             if (
-                start_time
-                and end_time
-                and is_time_in_range(start_time, end_time, current_time)
+                is_time_in_range(start_time, end_time, current_time)
                 and company.custom_send_invoice_to_zatca == "Background"
             ):
                 any_company_in_range = True
@@ -87,6 +91,7 @@ def submit_posinvoices_to_zatca_background_process():
                 ],
             ],
             fields=["name", "docstatus", "company", "customer"],
+            order_by="creation asc",  # wassal fork: the oldest first, before its 24 hours end
         )
 
         if not not_submitted_invoices:
@@ -98,40 +103,50 @@ def submit_posinvoices_to_zatca_background_process():
             return
 
         for invoice in not_submitted_invoices:
-            pos_invoice_doc = frappe.get_doc("POS Invoice", invoice["name"])
-            # techWassal rule Z-8: never resend, nor auto-submit, a migrated invoice.
-            if is_migrated_invoice(pos_invoice_doc):
-                continue
-            company_doc = frappe.get_doc("Company", pos_invoice_doc.company)
-            # print(f"Processing {pos_invoice_doc.name}", "ZATCA Background Job")
-            if company_doc.custom_phase_1_or_2 == "Phase-1":
-                # frappe.log_error(f"Skipping invoice {invoice['name']} because company is Phase-1", "ZATCA Background Debug")
-                continue
-            if pos_invoice_doc.docstatus == 1:
-                zatca_background_on_submit(
-                    pos_invoice_doc, bypass_background_check=True
-                )
-                # frappe.log_error(
-                #     f"Processed {pos_invoice_doc.name}: Sent to ZATCA.",
-                #     "ZATCA Background Job",
-                # )
-            # elif company_doc.custom_submit_or_not == 1:
-            else:
-                customer_doc = frappe.get_doc("Customer", pos_invoice_doc.customer)
-
-                if (
-                    company_doc.custom_submit_or_not == 1
-                    and customer_doc.custom_b2c == 1
-                ):
-                    pos_invoice_doc.submit()
-
+            # wassal fork: one receipt per transaction, as the Sales Invoice job does. A receipt that
+            # raises is logged and the others still go.
+            try:
+                pos_invoice_doc = frappe.get_doc("POS Invoice", invoice["name"])
+                # techWassal rule Z-8: never resend, nor auto-submit, a migrated invoice.
+                if is_migrated_invoice(pos_invoice_doc):
+                    continue
+                company_doc = frappe.get_doc("Company", pos_invoice_doc.company)
+                # print(f"Processing {pos_invoice_doc.name}", "ZATCA Background Job")
+                if company_doc.custom_phase_1_or_2 == "Phase-1":
+                    # frappe.log_error(f"Skipping invoice {invoice['name']} because company is Phase-1", "ZATCA Background Debug")
+                    continue
+                if pos_invoice_doc.docstatus == 1:
                     zatca_background_on_submit(
                         pos_invoice_doc, bypass_background_check=True
                     )
-                # frappe.log_error(
-                #     f"Submitted {pos_invoice_doc.name} before sending to ZATCA.",
-                #     "ZATCA Background Job",
-                # )
+                    # frappe.log_error(
+                    #     f"Processed {pos_invoice_doc.name}: Sent to ZATCA.",
+                    #     "ZATCA Background Job",
+                    # )
+                # elif company_doc.custom_submit_or_not == 1:
+                else:
+                    customer_doc = frappe.get_doc("Customer", pos_invoice_doc.customer)
+
+                    if (
+                        company_doc.custom_submit_or_not == 1
+                        and customer_doc.custom_b2c == 1
+                    ):
+                        pos_invoice_doc.submit()
+
+                        zatca_background_on_submit(
+                            pos_invoice_doc, bypass_background_check=True
+                        )
+                    # frappe.log_error(
+                    #     f"Submitted {pos_invoice_doc.name} before sending to ZATCA.",
+                    #     "ZATCA Background Job",
+                    # )
+                frappe.db.commit()
+            except Exception:
+                frappe.db.rollback()
+                frappe.log_error(
+                    frappe.get_traceback(),
+                    f"Error processing POS invoice {invoice['name']}",
+                )
 
         # frappe.log_error(
         #     f"Processed {len(not_submitted_invoices)} invoices for ZATCA submission.",

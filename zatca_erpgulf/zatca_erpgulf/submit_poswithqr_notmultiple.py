@@ -210,7 +210,11 @@ def reporting_api_xml_sales_invoice_simplified(
                     "custom_uuid", "Not Submitted", commit=True, update_modified=True
                 )
                
-                invoice_doc.custom_zatca_status = "Not Submitted"
+                # wassal fork: a 400 is a rejection. ZATCA spent the counter and the hash, so the job
+                # must not send the same document again (sign_invoice.REJECTED_STATUS, D-WE-210).
+                invoice_doc.custom_zatca_status = (
+                    "REJECTED" if response.status_code == 400 else NOT_SUBMITTED
+                )
                 invoice_doc.custom_zatca_full_response = "Not Submitted"
                 invoice_doc.save(ignore_permissions=True)  # or with permissions if needed
                 frappe.db.commit()
