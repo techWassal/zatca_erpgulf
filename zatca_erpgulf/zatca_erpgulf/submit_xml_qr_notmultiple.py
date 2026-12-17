@@ -4,7 +4,7 @@ import base64
 from frappe import _
 import frappe
 from zatca_erpgulf.zatca_erpgulf import chain  # wassal fork (#305)
-import requests
+from zatca_erpgulf.zatca_erpgulf import zatca_http  # wassal fork: bounded wait, WE-30.17
 from lxml import etree
 from zatca_erpgulf.zatca_erpgulf.event_log import log_zatca_event
 CONTENT_TYPE_JSON = "application/json"
@@ -169,11 +169,10 @@ def reporting_api_xml_sales_invoice_simplified(
             #         f"Status: {sales_invoice_doc.custom_zatca_status or 'Not Set'}",
             #         "ZATCA API Submission with xml and QR"
             #     )
-            response = requests.post(
+            response = zatca_http.post(
                 url=get_api_url(company_abbr, base_url="invoices/reporting/single"),
                 headers=headers,
                 json=payload,
-                timeout=480,
             )
             frappe.publish_realtime("hide_gif", user=frappe.session.user)
             if response.status_code in (200, 202, 409):

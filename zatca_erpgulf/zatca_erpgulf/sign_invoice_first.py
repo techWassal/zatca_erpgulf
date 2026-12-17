@@ -20,6 +20,7 @@ from cryptography.hazmat.bindings._rust import ObjectIdentifier
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 import requests
+from zatca_erpgulf.zatca_erpgulf import zatca_http  # wassal fork: bounded wait, WE-30.17
 import asn1
 
 SUPPORTED_INVOICES = ["Sales Invoice", "POS Invoice"]
@@ -371,11 +372,10 @@ def create_csid(zatca_doc: dict | str, company_abbr:str):
             user=frappe.session.user,
         )
 
-        response = requests.post(
+        response = zatca_http.post(
             url=get_api_url(company_abbr, base_url="compliance"),
             headers=headers,
             data=payload,
-            timeout=300,
         )
         frappe.publish_realtime("hide_gif", user=frappe.session.user)
 
@@ -1368,11 +1368,10 @@ def production_csid(zatca_doc: dict | str, company_abbr:str):
             user=frappe.session.user,
         )
 
-        response = requests.post(
+        response = zatca_http.post(
             url=get_api_url(company_abbr, base_url="production/csids"),
             headers=headers,
             json=payload,
-            timeout=300,
         )
         frappe.publish_realtime("hide_gif", user=frappe.session.user)
         frappe.msgprint(_(response.text))

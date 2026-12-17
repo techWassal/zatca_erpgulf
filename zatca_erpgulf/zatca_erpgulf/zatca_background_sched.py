@@ -3,7 +3,7 @@
 import base64
 import os
 import io
-import requests
+from zatca_erpgulf.zatca_erpgulf import zatca_http  # wassal fork: bounded wait, WE-30.17
 from frappe import _
 import frappe
 from zatca_erpgulf.zatca_erpgulf import chain  # wassal fork (#305)
@@ -315,11 +315,10 @@ def reporting_api_sales_withoutxml(
                     user=frappe.session.user,
                 )
                 
-                response = requests.post(
+                response = zatca_http.post(
                     url=get_api_url(company_abbr, base_url="invoices/reporting/single"),
                     headers=headers,
                     json=payload,
-                    timeout=300,
                 )
                 
                 

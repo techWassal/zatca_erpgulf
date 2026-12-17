@@ -4,7 +4,7 @@ import base64
 from frappe import _  # pylint: disable=unused-import
 import frappe
 from zatca_erpgulf.zatca_erpgulf import chain  # wassal fork (#305)
-import requests
+from zatca_erpgulf.zatca_erpgulf import zatca_http  # wassal fork: bounded wait, WE-30.17
 from zatca_erpgulf.zatca_erpgulf.event_log import log_zatca_event
 from zatca_erpgulf.zatca_erpgulf.sales_invoice_with_xmlqr import (
     get_api_url,
@@ -272,11 +272,10 @@ def reporting_api_pos_without_xml(
                     {"gif_url": "/assets/zatca_erpgulf/js/loading.gif"},
                     user=frappe.session.user,
                 )
-                response = requests.post(
+                response = zatca_http.post(
                     url=get_api_url(company_abbr, base_url="invoices/reporting/single"),
                     headers=headers,
                     json=payload,
-                    timeout=300,
                 )
                 frappe.publish_realtime("hide_gif", user=frappe.session.user)
                 if response.status_code in (200, 202, 409):
