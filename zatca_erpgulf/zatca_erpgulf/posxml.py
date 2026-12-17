@@ -700,7 +700,7 @@ def delivery_and_paymentmeans(invoice, pos_invoice_doc, is_return):
     try:
         cac_delivery = ET.SubElement(invoice, "cac:Delivery")
         cbc_actualdeliverydate = ET.SubElement(cac_delivery, "cbc:ActualDeliveryDate")
-        cbc_actualdeliverydate.text = str(pos_invoice_doc.due_date)
+        cbc_actualdeliverydate.text = str(pos_invoice_doc.posting_date)
         cac_paymentmeans = ET.SubElement(invoice, "cac:PaymentMeans")
         cbc_paymentmeanscode = ET.SubElement(cac_paymentmeans, "cbc:PaymentMeansCode")
         cbc_paymentmeanscode.text = "30"
@@ -719,7 +719,7 @@ def delivery_and_paymentmeans_for_compliance(invoice, pos_invoice_doc, complianc
     try:
         cac_delivery = ET.SubElement(invoice, "cac:Delivery")
         cbc_actualdeliverydate = ET.SubElement(cac_delivery, "cbc:ActualDeliveryDate")
-        cbc_actualdeliverydate.text = str(pos_invoice_doc.due_date)
+        cbc_actualdeliverydate.text = str(pos_invoice_doc.posting_date)
         cac_paymentmeans = ET.SubElement(invoice, "cac:PaymentMeans")
         cbc_paymentmeanscode = ET.SubElement(cac_paymentmeans, "cbc:PaymentMeansCode")
         cbc_paymentmeanscode.text = "30"
