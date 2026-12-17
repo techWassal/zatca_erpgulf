@@ -854,6 +854,11 @@ def add_document_level_discount_with_tax_template(invoice, pos_invoice_doc):
 
 def add_line_item_discount(cac_price, single_item, pos_invoice_doc):
     """adding line item discount"""
+    # wassal fork: nothing for a line without one; and the base is the price sold at plus the discount, so that
+    # base - discount = PriceAmount also on a line whose price the cashier typed above the list's.
+    discount = abs(single_item.discount_amount or 0)
+    if not discount:
+        return cac_price
     cac_allowancecharge = ET.SubElement(cac_price, "cac:AllowanceCharge")
 
     cbc_chargeindicator = ET.SubElement(cac_allowancecharge, "cbc:ChargeIndicator")
@@ -867,12 +872,12 @@ def add_line_item_discount(cac_price, single_item, pos_invoice_doc):
     cbc_amount = ET.SubElement(
         cac_allowancecharge, "cbc:Amount", currencyID=pos_invoice_doc.currency
     )
-    cbc_amount.text = str(abs(single_item.discount_amount))
+    cbc_amount.text = f"{discount:.2f}"
 
     cbc_baseamount = ET.SubElement(
         cac_allowancecharge, "cbc:BaseAmount", currencyID=pos_invoice_doc.currency
     )
-    cbc_baseamount.text = str(abs(single_item.price_list_rate))
+    cbc_baseamount.text = f"{abs(single_item.rate) + discount:.2f}"
 
     return cac_price
 

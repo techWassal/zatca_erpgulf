@@ -438,10 +438,7 @@ def item_data(invoice, pos_invoice_doc):
                     )
             if settings.custom_submit_line_item_discount_to_zatca == 1:
                 if tax_rate.included_in_print_rate == 0:
-                    cbc_priceamount.text = str(
-                        abs(single_item.price_list_rate)
-                        - abs(single_item.discount_amount)
-                    )
+                    cbc_priceamount.text = str(abs(single_item.rate))  # wassal fork: as above
                     cbc_basequantity = ET.SubElement(
                         cac_price, "cbc:BaseQuantity", unitCode=str(single_item.uom)
                     )
