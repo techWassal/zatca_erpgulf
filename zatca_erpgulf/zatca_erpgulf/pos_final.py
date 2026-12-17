@@ -177,7 +177,8 @@ def tax_data_with_template(invoice, pos_invoice_doc):
             cac_taxsubtotal = ET.SubElement(cac_taxtotal, "cac:TaxSubtotal")
             cbc_taxableamount = ET.SubElement(cac_taxsubtotal, "cbc:TaxableAmount")
             cbc_taxableamount.set("currencyID", pos_invoice_doc.currency)
-            cbc_taxableamount.text = str(totals["taxable_amount"])
+            # wassal fork: a sum of floats is 30.419999999999998; the amount has two decimals
+            cbc_taxableamount.text = str(flt(totals["taxable_amount"], 2))
 
             cbc_taxamount_2 = ET.SubElement(cac_taxsubtotal, CBC_TAX_AMOUNT)
             cbc_taxamount_2.set("currencyID", pos_invoice_doc.currency)
