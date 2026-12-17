@@ -1305,6 +1305,10 @@ def zatca_background_on_submit(doc: "dict | str", _method:  str | None = None, b
         source_doc = doc
         pos_invoice_doc = doc
         invoice_number = pos_invoice_doc.name
+        # techWassal: a receipt the till's own device signed (wassal_erp.till.upload). Its file and QR code are
+        # attached already; whoever saved it sends it afterwards, not inside the submit.
+        if getattr(doc, "flags", None) and doc.flags.get("zatca_signed_on_device"):
+            return
         # techWassal: ask the cached Company first. With ZATCA off, a till receipt costs no query here
         # (it was the receipt with its ten child tables, the customer and the company, read again).
         company_doc = frappe.get_cached_doc("Company", pos_invoice_doc.company)
