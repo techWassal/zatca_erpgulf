@@ -72,10 +72,31 @@ class TestAnchored(unittest.TestCase):
             invoice(line(10.0, 8.70), net_total=8.69),
             invoice(line(10.0, 8.70), discount_amount=1),
             invoice(line(10.0, 8.70), currency="USD"),
+            invoice(line(10.0, 8.70), custom_zatca_nominal_invoice=1),
+            invoice(line(10.0, 8.70), custom_advances_copy=[Row()]),
             invoice(line(10.0, 8.70, item_tax_template=None)),
         ):
             with self.assertRaises(anchored.NotAnchorable):
                 anchored.as_net(bad)
+            with self.assertRaises(anchored.NotAnchorable):
+                anchored.refuse(bad, lambda _: ("Standard", 15))
+
+    def test_refuse_at_submit_reads_the_templates_and_changes_nothing(self):
+        templates = {"VAT 15": ("Standard", 15), "Zero": ("Zero Rated", 0), "Five": ("Standard", 5)}
+        good = invoice(line(-10.0, -8.70, qty=-1), line(-7.0, -7.0, qty=-1, item_tax_template="Zero"), is_return=1)
+        before = [dict(vars(i)) for i in good.items]
+        anchored.refuse(good, templates.get)
+        self.assertEqual([dict(vars(i)) for i in good.items], before)
+        for bad, rates in (
+            (invoice(line(10.0, 8.70), line(10.5, 10.0, item_tax_template="Five")), templates),
+            # A zero-rated template without a row is read as 15% by the XML.
+            (invoice(line(7.0, 7.0, item_tax_template="Zero")), {"Zero": ("Zero Rated", 15)}),
+            (invoice(line(10.0, 8.72)), templates),
+        ):
+            with self.assertRaises(anchored.NotAnchorable):
+                anchored.refuse(bad, rates.get)
+        # Negative control: what is not marked is not looked at.
+        anchored.refuse(invoice(line(10.0, 5.0, item_tax_template=None), **{anchored.MARK: 0}), None)
 
     def test_vat_two_halalas_away_from_the_rate_is_refused(self):
         doc = anchored.as_net(invoice(line(10.0, 8.72)))

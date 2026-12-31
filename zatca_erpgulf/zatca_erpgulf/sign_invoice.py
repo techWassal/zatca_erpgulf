@@ -907,6 +907,12 @@ def is_qr_and_xml_attached(sales_invoice_doc):
     return is_file_attached(qr_code) and is_file_attached(xml_file)
 
 
+def _vat_template(name):
+    """(ZATCA category, rate) of an Item Tax Template, as the XML reads them (tax_data_with_template)."""
+    template = frappe.get_doc("Item Tax Template", name)
+    return template.custom_zatca_tax_category, template.taxes[0].tax_rate if template.taxes else 15
+
+
 # @frappe.whitelist(allow_guest=False)
 def zatca_call(
     invoice_number,
@@ -1254,6 +1260,7 @@ def zatca_background(invoice_number: str, source_doc:str|dict=None, bypass_backg
                         "are included in the print rate. Please remove Item Tax Templates."
                     )
                 )
+        anchored.refuse(sales_invoice_doc, _vat_template)  # wassal fork: said now, not lost in the error log
         any_item_has_tax_template = any(
             item.item_tax_template for item in sales_invoice_doc.items
         )
@@ -1730,6 +1737,7 @@ def zatca_background_on_submit(doc: "str|dict", _method: str = None, bypass_back
                     "As per ZATCA regulations, Item Tax Template cannot be used when taxes are included"
                     " in the print rate. Please remove Item Tax Templates."
                 ))
+        anchored.refuse(sales_invoice_doc, _vat_template)  # wassal fork: said now, not lost in the error log
         any_item_has_tax_template = False
         for item in sales_invoice_doc.items:
             if item.item_tax_template:
