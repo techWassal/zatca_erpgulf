@@ -37,6 +37,7 @@ from zatca_erpgulf.zatca_erpgulf.createxml import (
     invoice_typecode_standard,
 )
 
+from zatca_erpgulf.zatca_erpgulf import anchored
 from zatca_erpgulf.zatca_erpgulf.xml_tax_data import tax_data, tax_data_with_template
 from zatca_erpgulf.zatca_erpgulf.create_xml_final_part import (
     tax_data_nominal,
@@ -1244,6 +1245,7 @@ def zatca_background(invoice_number: str, source_doc:str|dict=None, bypass_backg
         if (
             sales_invoice_doc.taxes
             and sales_invoice_doc.taxes[0].included_in_print_rate == 1
+            and not anchored.is_anchored(sales_invoice_doc)  # wassal fork: priced with VAT
         ):
             if any(item.item_tax_template for item in sales_invoice_doc.items):
                 frappe.throw(
@@ -1721,6 +1723,7 @@ def zatca_background_on_submit(doc: "str|dict", _method: str = None, bypass_back
         if (
             sales_invoice_doc.taxes
             and sales_invoice_doc.taxes[0].included_in_print_rate == 1
+            and not anchored.is_anchored(sales_invoice_doc)  # wassal fork: priced with VAT
         ):
             if any(item.item_tax_template for item in sales_invoice_doc.items):
                 frappe.throw(_(

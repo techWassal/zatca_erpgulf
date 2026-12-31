@@ -12,6 +12,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import frappe
 import json
 from frappe import _
+from zatca_erpgulf.zatca_erpgulf import anchored  # wassal fork: prices with VAT
 from zatca_erpgulf.zatca_erpgulf.xml_tax_data import (
     get_tax_for_item,
     get_exemption_reason_map,
@@ -1141,15 +1142,16 @@ def item_data_with_template(invoice, sales_invoice_doc):
             cac_taxtotal_2 = ET.SubElement(cac_invoiceline, CAC_TAX_TOTAL)
             cbc_taxamount_3 = ET.SubElement(cac_taxtotal_2, CBC_TAX_AMOUNT)
             cbc_taxamount_3.set("currencyID", sales_invoice_doc.currency)
-            cbc_taxamount_3.text = str(
-                abs(
-                    (
-                        Decimal(str(item_tax_percentage))
-                        * Decimal(str(single_item.amount))
-                        / Decimal("100")
-                    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                )
+            worked_out_vat = abs(
+                (
+                    Decimal(str(item_tax_percentage))
+                    * Decimal(str(single_item.amount))
+                    / Decimal("100")
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             )
+            # wassal fork: an invoice priced with VAT states the VAT its books hold
+            item_vat = anchored.line_vat(sales_invoice_doc, single_item, worked_out_vat)
+            cbc_taxamount_3.text = str(item_vat)
             cbc_roundingamount = ET.SubElement(cac_taxtotal_2, "cbc:RoundingAmount")
             cbc_roundingamount.set("currencyID", sales_invoice_doc.currency)
             cbc_roundingamount.text = str(
@@ -1163,6 +1165,7 @@ def item_data_with_template(invoice, sales_invoice_doc):
                         )
                     ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                 )
+                + (item_vat - worked_out_vat)
             )
             cac_item = ET.SubElement(cac_invoiceline, "cac:Item")
             cbc_name = ET.SubElement(cac_item, "cbc:Name")

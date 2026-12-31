@@ -9,6 +9,7 @@ from frappe import _
 import frappe
 import json
 from decimal import Decimal, ROUND_HALF_UP
+from zatca_erpgulf.zatca_erpgulf import anchored  # wassal fork: prices with VAT
 
 TAX_CALCULATION_ERROR = "Tax Calculation Error"
 CAC_TAX_TOTAL = "cac:TaxTotal"
@@ -489,11 +490,13 @@ def tax_data_with_template(invoice, sales_invoice_doc):
     try:
         # Initialize tax category totals
         tax_category_totals = {}
+        category_items = {}  # wassal fork: the lines of each category, for the VAT the books hold
         for item in sales_invoice_doc.items:
             item_tax_template = frappe.get_doc(
                 "Item Tax Template", item.item_tax_template
             )
             zatca_tax_category = item_tax_template.custom_zatca_tax_category
+            category_items.setdefault(zatca_tax_category, []).append(item)
 
             if zatca_tax_category not in tax_category_totals:
                 tax_category_totals[zatca_tax_category] = {
@@ -545,6 +548,13 @@ def tax_data_with_template(invoice, sales_invoice_doc):
             totals["tax_amount"] = (
                 totals["taxable_amount"] * totals["tax_rate"] / Decimal("100")
             ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            totals["tax_amount"] = anchored.category_vat(  # wassal fork
+                sales_invoice_doc,
+                category_items[zatca_tax_category],
+                totals["taxable_amount"],
+                totals["tax_rate"],
+                totals["tax_amount"],
+            )
 
         # Compute total tax
         total_tax = sum(
@@ -645,6 +655,7 @@ def tax_data_with_template(invoice, sales_invoice_doc):
         #     )
 
         tax_category_totals = {}
+        category_items = {}
 
         # Process Items and Calculate Taxable Amounts
         for item in sales_invoice_doc.items:
@@ -652,6 +663,7 @@ def tax_data_with_template(invoice, sales_invoice_doc):
                 "Item Tax Template", item.item_tax_template
             )
             zatca_tax_category = item_tax_template.custom_zatca_tax_category
+            category_items.setdefault(zatca_tax_category, []).append(item)
 
             if zatca_tax_category not in tax_category_totals:
                 tax_category_totals[zatca_tax_category] = {
@@ -692,6 +704,13 @@ def tax_data_with_template(invoice, sales_invoice_doc):
             totals["tax_amount"] = (
                 totals["taxable_amount"] * totals["tax_rate"] / Decimal("100")
             ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            totals["tax_amount"] = anchored.category_vat(  # wassal fork
+                sales_invoice_doc,
+                category_items[zatca_tax_category],
+                totals["taxable_amount"],
+                totals["tax_rate"],
+                totals["tax_amount"],
+            )
 
         # Debugging Output
         # frappe.throw(f"tax_category_totals: {tax_category_totals}")
