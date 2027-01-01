@@ -21,6 +21,7 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 import requests
 from zatca_erpgulf.zatca_erpgulf import zatca_http  # wassal fork: bounded wait, WE-30.17
+from zatca_erpgulf.zatca_erpgulf import public_key  # wassal fork: the key is written once
 import asn1
 
 SUPPORTED_INVOICES = ["Sales Invoice", "POS Invoice"]
@@ -453,8 +454,7 @@ def create_public_key(company_abbr, source_doc):
         """
         # Load the certificate and extract the public key
         cert = x509.load_pem_x509_certificate(cert_base64.encode(), default_backend())
-        public_key = cert.public_key()
-        public_key_pem = public_key.public_bytes(
+        public_key_pem = cert.public_key().public_bytes(
             encoding=serialization.Encoding.PEM,
             format=serialization.PublicFormat.SubjectPublicKeyInfo,
         ).decode()
@@ -471,8 +471,7 @@ def create_public_key(company_abbr, source_doc):
                         )
                     )
 
-                zatca_settings.custom_public_key = public_key_pem
-                zatca_settings.save(ignore_permissions=True)
+                public_key.store(zatca_settings, public_key_pem)
 
             else:
                 if not hasattr(company_doc, "custom_public_key"):
@@ -480,19 +479,14 @@ def create_public_key(company_abbr, source_doc):
                         _("Field `custom_public_key` not found in Company Doctype.")
                     )
 
-                company_doc.custom_public_key = public_key_pem
-                company_doc.save(ignore_permissions=True)
+                public_key.store(company_doc, public_key_pem)
         elif source_doc.doctype == "Company":
             if not hasattr(company_doc, "custom_public_key"):
                 frappe.throw(
                     _("Field `custom_public_key` not found in Company Doctype.")
                 )
 
-            company_doc.custom_public_key = public_key_pem
-            company_doc.save(ignore_permissions=True)
-
-        # Ensure data is committed to the database
-        frappe.db.commit()
+            public_key.store(company_doc, public_key_pem)
 
     except (ValueError, KeyError, TypeError, frappe.ValidationError) as e:
         frappe.throw(_("Error occurred while creating public key: " + str(e)))
