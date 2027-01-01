@@ -8,7 +8,6 @@ invoices, signing, and submission to ZATCA servers for clearance and reporting.
 """
 
 import os
-import io
 import base64
 import json
 from frappe import _
@@ -16,7 +15,7 @@ import frappe
 from zatca_erpgulf.zatca_erpgulf import chain  # wassal fork (#305)
 from zatca_erpgulf.zatca_erpgulf import zatca_http  # wassal fork: bounded wait, WE-30.17
 from zatca_erpgulf.zatca_erpgulf.event_log import log_zatca_event
-from pyqrcode import create as qr_create
+from zatca_erpgulf.zatca_erpgulf import qr_image  # wassal fork: drawn in C++ where the bench can
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from zatca_erpgulf.zatca_erpgulf.createxml import (
     xml_tags,
@@ -207,10 +206,6 @@ def attach_qr_image(qrcodeb64, sales_invoice_doc):
         qr_code = sales_invoice_doc.get("ksa_einv_qr")
         if qr_code and frappe.db.exists({"doctype": "File", "file_url": qr_code}):
             return
-        qr_image = io.BytesIO()
-        qr = qr_create(qrcodeb64, error="L")
-        qr.png(qr_image, scale=8, quiet_zone=1)
-
         file_doc = frappe.get_doc(
             {
                 "doctype": "File",
@@ -220,7 +215,7 @@ def attach_qr_image(qrcodeb64, sales_invoice_doc):
                 "attached_to_doctype": sales_invoice_doc.doctype,
                 "attached_to_name": sales_invoice_doc.name,
                 "is_private": 1,
-                "content": qr_image.getvalue(),
+                "content": qr_image.png(qrcodeb64),
                 "attached_to_field": "ksa_einv_qr",
             }
         )
