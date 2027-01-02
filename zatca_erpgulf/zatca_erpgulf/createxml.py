@@ -8,6 +8,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from frappe import _
 import frappe
+from zatca_erpgulf.zatca_erpgulf import anchored  # wassal fork: prices with VAT
 from zatca_erpgulf.zatca_erpgulf import chain  # wassal fork (#305)
 from frappe.utils.data import get_time
 from zatca_erpgulf.zatca_erpgulf.country_code import country_code_mapping
@@ -207,7 +208,8 @@ def salesinvoice_data(invoice, invoice_number):
     Populates the Sales Invoice XML with key elements and metadata.
     """
     try:
-        sales_invoice_doc = frappe.get_doc("Sales Invoice", invoice_number)
+        # wassal fork: an invoice priced with VAT becomes a net one in memory; any other is returned untouched
+        sales_invoice_doc = anchored.as_net(frappe.get_doc("Sales Invoice", invoice_number))
         
         cbc_profile_id = ET.SubElement(invoice, "cbc:ProfileID")
         cbc_profile_id.text = "reporting:1.0"

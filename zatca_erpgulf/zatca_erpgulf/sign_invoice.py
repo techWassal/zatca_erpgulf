@@ -8,7 +8,6 @@ invoices, signing, and submission to ZATCA servers for clearance and reporting.
 """
 
 import os
-import io
 import base64
 import json
 from frappe import _
@@ -16,7 +15,7 @@ import frappe
 from zatca_erpgulf.zatca_erpgulf import chain  # wassal fork (#305)
 from zatca_erpgulf.zatca_erpgulf import zatca_http  # wassal fork: bounded wait, WE-30.17
 from zatca_erpgulf.zatca_erpgulf.event_log import log_zatca_event
-from pyqrcode import create as qr_create
+from zatca_erpgulf.zatca_erpgulf import qr_image  # wassal fork: drawn in C++ where the bench can
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from zatca_erpgulf.zatca_erpgulf.createxml import (
     xml_tags,
@@ -37,6 +36,7 @@ from zatca_erpgulf.zatca_erpgulf.createxml import (
     invoice_typecode_standard,
 )
 
+from zatca_erpgulf.zatca_erpgulf import anchored
 from zatca_erpgulf.zatca_erpgulf.xml_tax_data import tax_data, tax_data_with_template
 from zatca_erpgulf.zatca_erpgulf.create_xml_final_part import (
     tax_data_nominal,
@@ -206,10 +206,6 @@ def attach_qr_image(qrcodeb64, sales_invoice_doc):
         qr_code = sales_invoice_doc.get("ksa_einv_qr")
         if qr_code and frappe.db.exists({"doctype": "File", "file_url": qr_code}):
             return
-        qr_image = io.BytesIO()
-        qr = qr_create(qrcodeb64, error="L")
-        qr.png(qr_image, scale=8, quiet_zone=1)
-
         file_doc = frappe.get_doc(
             {
                 "doctype": "File",
@@ -219,7 +215,7 @@ def attach_qr_image(qrcodeb64, sales_invoice_doc):
                 "attached_to_doctype": sales_invoice_doc.doctype,
                 "attached_to_name": sales_invoice_doc.name,
                 "is_private": 1,
-                "content": qr_image.getvalue(),
+                "content": qr_image.png(qrcodeb64),
                 "attached_to_field": "ksa_einv_qr",
             }
         )
@@ -906,6 +902,12 @@ def is_qr_and_xml_attached(sales_invoice_doc):
     return is_file_attached(qr_code) and is_file_attached(xml_file)
 
 
+def _vat_template(name):
+    """(ZATCA category, rate) of an Item Tax Template, as the XML reads them (tax_data_with_template)."""
+    template = frappe.get_doc("Item Tax Template", name)
+    return template.custom_zatca_tax_category, template.taxes[0].tax_rate if template.taxes else 15
+
+
 # @frappe.whitelist(allow_guest=False)
 def zatca_call(
     invoice_number,
@@ -1244,6 +1246,7 @@ def zatca_background(invoice_number: str, source_doc:str|dict=None, bypass_backg
         if (
             sales_invoice_doc.taxes
             and sales_invoice_doc.taxes[0].included_in_print_rate == 1
+            and not anchored.is_anchored(sales_invoice_doc)  # wassal fork: priced with VAT
         ):
             if any(item.item_tax_template for item in sales_invoice_doc.items):
                 frappe.throw(
@@ -1252,6 +1255,7 @@ def zatca_background(invoice_number: str, source_doc:str|dict=None, bypass_backg
                         "are included in the print rate. Please remove Item Tax Templates."
                     )
                 )
+        anchored.refuse(sales_invoice_doc, _vat_template)  # wassal fork: said now, not lost in the error log
         any_item_has_tax_template = any(
             item.item_tax_template for item in sales_invoice_doc.items
         )
@@ -1721,12 +1725,14 @@ def zatca_background_on_submit(doc: "str|dict", _method: str = None, bypass_back
         if (
             sales_invoice_doc.taxes
             and sales_invoice_doc.taxes[0].included_in_print_rate == 1
+            and not anchored.is_anchored(sales_invoice_doc)  # wassal fork: priced with VAT
         ):
             if any(item.item_tax_template for item in sales_invoice_doc.items):
                 frappe.throw(_(
                     "As per ZATCA regulations, Item Tax Template cannot be used when taxes are included"
                     " in the print rate. Please remove Item Tax Templates."
                 ))
+        anchored.refuse(sales_invoice_doc, _vat_template)  # wassal fork: said now, not lost in the error log
         any_item_has_tax_template = False
         for item in sales_invoice_doc.items:
             if item.item_tax_template:
